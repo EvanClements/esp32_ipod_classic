@@ -1,0 +1,6 @@
+# Enumeration-only test for the UAC half. This is the descriptor surface that
+# risk #2 is about (Windows vs Linux vs macOS): if the composite descriptor set
+# changes shape, this run changes with it.
+# Audio streaming itself is not modelled by the simulated host — waveform
+# correctness is a P1 bench task, not a CI one.
+attach

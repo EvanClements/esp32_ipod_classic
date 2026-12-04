@@ -1,0 +1,16 @@
+# ESP-IDF
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+
+# CI artifacts
+build/sim-logs/
+
+# host tools
+__pycache__/
+*.pyc
+
+# editor / OS
+.DS_Store

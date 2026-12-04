@@ -1,0 +1,152 @@
+name: ci
+
+# Tier 0 + tier 1 of docs/ci.md: host unit tests, UI snapshot tests, firmware
+# builds and a RAM/flash size gate. ~5 minutes, no hardware.
+#
+# Jobs are guarded on the tree existing, so this workflow is green (skipped)
+# until the corresponding sources land. A red CI on an empty repo teaches you to
+# ignore CI.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IDF_VERSION: v5.5.3        # pinned: ESP-ADF v2.8 tracks IDF 5.5.x
+  ADF_REF: v2.8
+
+jobs:
+  host-tests:
+    name: host unit tests
+    if: ${{ hashFiles('tests/host/CMakeLists.txt') != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (ASan + UBSan)
+        run: |
+          cmake -S tests/host -B build/host \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Werror"
+
+      - name: Build
+        run: cmake --build build/host --parallel
+
+      - name: Run
+        run: ctest --test-dir build/host --output-on-failure
+
+      # UI snapshots render through lv_snapshot on the host: no display, no SDL.
+      - name: UI snapshot tests
+        if: ${{ hashFiles('sim/CMakeLists.txt') != '' }}
+        run: |
+          cmake -S sim -B build/sim -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/sim --parallel
+          ctest --test-dir build/sim --output-on-failure --label-regex snapshot
+
+      - name: Upload snapshot diffs
+        if: failure() && hashFiles('build/sim/**/*.png') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-diffs
+          path: build/sim/**/*.png
+          if-no-files-found: ignore
+
+  firmware:
+    name: firmware (${{ matrix.variant }})
+    if: ${{ hashFiles('CMakeLists.txt') != '' }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [board, sim]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache ESP-IDF and toolchains
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/esp-idf
+            ~/.espressif
+          key: esp-idf-${{ env.IDF_VERSION }}-s3-v1
+
+      - name: Install ESP-IDF ${{ env.IDF_VERSION }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "$HOME/esp-idf/.git" ]; then
+            git clone --depth 1 -b "$IDF_VERSION" \
+              --recurse-submodules --shallow-submodules \
+              https://github.com/espressif/esp-idf.git "$HOME/esp-idf"
+          fi
+          "$HOME/esp-idf/install.sh" esp32s3
+
+      - name: Cache ESP-ADF
+        uses: actions/cache@v4
+        with:
+          path: ~/esp-adf
+          key: esp-adf-${{ env.ADF_REF }}
+
+      - name: Fetch ESP-ADF ${{ env.ADF_REF }}
+        run: |
+          set -euo pipefail
+          [ -d "$HOME/esp-adf/.git" ] || git clone --depth 1 -b "$ADF_REF" \
+            --recurse-submodules --shallow-submodules \
+            https://github.com/espressif/esp-adf.git "$HOME/esp-adf"
+
+      - name: Build
+        run: |
+          set -euo pipefail
+          . "$HOME/esp-idf/export.sh" >/dev/null
+          idf.py -B build/${{ matrix.variant }} \
+            -DEXTRA_COMPONENT_DIRS="$HOME/esp-adf/components" \
+            -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.${{ matrix.variant }}" \
+            set-target esp32s3
+          idf.py -B build/${{ matrix.variant }} build
+          idf.py -B build/${{ matrix.variant }} merge-bin
+
+      - name: Size gate (RAM is the scarce resource)
+        run: |
+          set -euo pipefail
+          . "$HOME/esp-idf/export.sh" >/dev/null
+          ELF=$(ls build/${{ matrix.variant }}/*.elf | head -1)
+          python3 ci/check_size.py --elf "$ELF"
+
+      - name: Upload flash image
+        if: matrix.variant == 'sim'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-flash
+          path: build/sim/merged-binary.bin
+          if-no-files-found: error
+
+  lint:
+    name: lint and tooling
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: clang-format
+        if: ${{ hashFiles('.clang-format') != '' }}
+        run: |
+          set -euo pipefail
+          pip install clang-format==18.1.8
+          git ls-files '*.c' '*.h' '*.cpp' | xargs -r clang-format --dry-run --Werror
+
+      - name: Python tooling
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q ci
+          python3 ci/wheel/record_to_script.py --selftest
+          python3 ci/run_sim.py --list > /dev/null
+          python3 -c "import json; json.load(open('ci/size_budget.json'))"
+
+      - name: Shell scripts
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y shellcheck
+          shellcheck ci/**/*.sh

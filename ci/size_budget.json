@@ -1,0 +1,6 @@
+{
+  "_note": "PLACEHOLDER values — recalibrate with ci/check_size.py --update once the firmware links (end of P1). Static DRAM is the one that matters: it is what starves the I2S/DMA and LVGL buffers.",
+  "dram":  { "max": 204800, "warn": 184320 },
+  "iram":  { "max": 98304,  "warn": 81920 },
+  "flash": { "max": 2097152, "warn": 1835008 }
+}

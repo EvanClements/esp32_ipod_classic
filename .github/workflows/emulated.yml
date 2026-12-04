@@ -1,0 +1,127 @@
+name: emulated firmware
+
+# Tier 2 of docs/ci.md: boot the real ESP32-S3 image in esp32sim with a
+# simulated SD card, a simulated USB host and a pin-level clickwheel, then
+# assert on the console. No hardware.
+#
+# Nightly, on demand, and on a PR labelled `run-emulator` (roughly 5 min of
+# setup plus one emulator run per scenario, so not on every push).
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: emulated-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IDF_VERSION: v5.5.3
+  ADF_REF: v2.8
+  ESP32SIM_VERSION: "0.4.0"    # pin the emulator; bump deliberately
+
+jobs:
+  emulate:
+    name: sim (${{ matrix.scenario }})
+    runs-on: ubuntu-24.04
+    if: >-
+      github.event_name != 'pull_request' || github.event.label.name == 'run-emulator'
+    strategy:
+      fail-fast: false
+      matrix:
+        # keep in sync with `ci/run_sim.py --list`
+        scenario: [boot, wheel, library, usb-msc, uac]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache ESP-IDF and toolchains
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/esp-idf
+            ~/.espressif
+          key: esp-idf-${{ env.IDF_VERSION }}-s3-v1
+
+      - name: Install ESP-IDF ${{ env.IDF_VERSION }}
+        run: |
+          set -euo pipefail
+          if [ ! -d "$HOME/esp-idf/.git" ]; then
+            git clone --depth 1 -b "$IDF_VERSION" \
+              --recurse-submodules --shallow-submodules \
+              https://github.com/espressif/esp-idf.git "$HOME/esp-idf"
+          fi
+          "$HOME/esp-idf/install.sh" esp32s3
+
+      - name: Cache ESP-ADF
+        uses: actions/cache@v4
+        with:
+          path: ~/esp-adf
+          key: esp-adf-${{ env.ADF_REF }}
+
+      - name: Fetch ESP-ADF ${{ env.ADF_REF }}
+        run: |
+          set -euo pipefail
+          [ -d "$HOME/esp-adf/.git" ] || git clone --depth 1 -b "$ADF_REF" \
+            --recurse-submodules --shallow-submodules \
+            https://github.com/espressif/esp-adf.git "$HOME/esp-adf"
+
+      # The emulator boots from the chip's own mask ROM ELF: shipped by
+      # `idf_tools.py install esp-rom-elfs`, not guaranteed by install.sh.
+      - name: Ensure mask ROM ELFs
+        run: |
+          set -euo pipefail
+          . "$HOME/esp-idf/export.sh" >/dev/null
+          python "$IDF_PATH/tools/idf_tools.py" install esp-rom-elfs
+          find "$HOME/.espressif" -name 'esp32s3_*rom.elf' | head -3
+
+      - name: Build the sim variant
+        run: |
+          set -euo pipefail
+          . "$HOME/esp-idf/export.sh" >/dev/null
+          idf.py -B build/sim \
+            -DEXTRA_COMPONENT_DIRS="$HOME/esp-adf/components" \
+            -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.sim" \
+            set-target esp32s3
+          idf.py -B build/sim build
+          idf.py -B build/sim merge-bin
+
+      - name: Install esp32sim ${{ env.ESP32SIM_VERSION }}
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/mikroverk/esp32sim/releases/download/v${ESP32SIM_VERSION}"
+          curl -fsSL -o esp32sim.tar.gz "${BASE}/esp32sim-${ESP32SIM_VERSION}-linux-x86_64.tar.gz"
+          curl -fsSL -o SHA256SUMS     "${BASE}/esp32sim-${ESP32SIM_VERSION}-SHA256SUMS.txt"
+          grep 'linux-x86_64' SHA256SUMS | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/sim"
+          tar xzf esp32sim.tar.gz -C "$RUNNER_TEMP/sim"
+          SIM=$(find "$RUNNER_TEMP/sim" -type f -name 'esp32sim' | head -1)
+          test -x "$SIM" || { echo "no esp32sim binary in the tarball"; ls -R "$RUNNER_TEMP/sim"; exit 1; }
+          echo "ESP32SIM=$SIM" >> "$GITHUB_ENV"
+          "$SIM" --version
+
+      - name: SD card fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dosfstools mtools
+          ci/sdcard/mkfixture.sh build/fixture.img
+
+      - name: Run ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          python3 ci/run_sim.py \
+            --sim "$ESP32SIM" \
+            --flash build/sim/merged-binary.bin \
+            --sd build/fixture.img \
+            --only "${{ matrix.scenario }}"
+
+      - name: Upload emulator artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-${{ matrix.scenario }}
+          path: build/sim-logs/
+          if-no-files-found: ignore

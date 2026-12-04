@@ -1,0 +1,9 @@
+# esp32sim's scripted USB host (docs/ci.md, tier 2).
+# Exercises the MSC half of the composite device: enumeration, bulk-only
+# transport, and a real FAT32 volume read off the emulated SD card.
+attach
+msc
+capacity
+mount
+ls
+poll 200 2000
