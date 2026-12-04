@@ -30,7 +30,8 @@ If a feature in this document conflicts with those four lines, those four lines 
 |---|---|
 | Main MCU | ESP32-S3-WROOM-1 **N16R8** (32 usable GPIO) |
 | Display | **2.0" 240×320 IPS, ST7789, 4-wire SPI** (landscape = 320×240) — sized for the **4G window**; the 5G variant takes the 2.4" version of the same panel |
-| Storage | microSD, **SDMMC 4-bit** |
+| Storage | microSD, **SDMMC 4-bit**, reachable through the printed bezel |
+| Connector | **USB-C only** (no 30-pin on the board) + a **6-pad pogo strip** for line-out / iAP / 3V3 — §7.1 |
 | Bluetooth | **not populated**, but a **5-GPIO footprint reserved** (power/reset on the expander) — which only fits *because* the display is SPI |
 | USB | **MSC + UAC composite — v1 scope, locked**: disk *and* soundcard at once |
 | UI | data-driven and **themed from the first screen**; reinterpretation, not a clone; 3 built-in themes — `docs/ui.md`. The Rockbox `.wps` importer is **v2** |
@@ -150,7 +151,7 @@ What that means for the 4G build, today:
 | Wheel buttons | Yes | 5G: discrete contacts on the wheel flex (probe matrix vs. 5 discrete). |
 | Display | **No — new ST7789 panel** | §4. Stock 5G panel hides behind a BCM2724 and is 15-year-old TN. |
 | Battery | **No — new cell** | 1 000–1 500 mAh (more room now); protection + NTC. |
-| 30-pin dock | **Yes, high value** | USB D±, 5 V, line-out, iAP UART, accessory-ID — and 12 V FireWire on pins 19/20 (**unconnected + TVS**). |
+| 30-pin dock | **No — replaced** | USB-C in the printed bezel; line-out / iAP / 3V3 to a 6-pad pogo strip (§7.1). The stock bezel and original board are kept, so the case stays untouched. |
 | Clicker piezo | Yes | LEDC burst per detent + low-Rds(on) MOSFET. Cheap authenticity. |
 
 ---
@@ -319,16 +320,20 @@ than the 5G.
 | microSD push-push socket | ~13.5 × 14 × 1.5 mm (card 11 × 15 × 1 mm, needs ~1–2 mm of ejection travel) |
 | 30-pin (if kept) | ~21.5 mm wide |
 
-Three viable layouts, all of which now fit comfortably:
+**DECIDED: no 30-pin on the board.** USB-C + card slit in the printed bezel, both in the space
+the dock used to occupy, plus a **6-pad pogo strip** that keeps line-out and dock control alive.
+The stock 30-pin bezel and the donor board stay in the bag, so the case is untouched.
 
-| Option | Bottom edge | Keeps dock / line-out / iAP | Verdict |
+With the dock gone the 4G bezel is comfortable, not tight: jack 6 + USB-C 9 + card slit 12 +
+pogo strip 13 + walls ≈ 46 mm of 61 mm.
+
+| Option | Bottom edge | Keeps dock / line-out / iAP | Status |
 |---|---|---|---|
-| **A. Replace the dock** | USB-C + card slit, centred, ~25 mm used | no | **simplest, one cable, most room** — the printed-bezel plan (§7.2) |
-| B. Keep dock, add both | dock + USB-C + card slit ≈ 47 mm of 61.8 | yes | still fits, but a busier bezel and the 12 V pins stay |
-| C. Keep dock, add card only | dock + card slit | yes | minimum change, charging stays 30-pin |
+| **USB-C + µSD + pogo** | ~46 mm of 61 | via the pogo strip only | **chosen** |
+| 30-pin on the board | 21.5 mm, plus everything else | native | rejected: not in JLC stock (hand-solder ~30 pads), and a third of the edge |
+| 30-pin **and** USB-C | ~56 mm | native | rejected: two large connectors, extra area, 12 V hazard, more failure points |
 
-**The 30-pin decision, stated plainly:** the connector on the *new* board is a choice, and it is
-constrained by assembly more than by taste:
+**Why, in one table** — the choice was constrained by assembly more than by taste:
 
 | | 30-pin on the board | USB-C only (printed bezel) |
 |---|---|---|
@@ -339,12 +344,21 @@ constrained by assembly more than by taste:
 | Mechanical | large solder joints, the stock weak point | modern, small |
 | Cables | any 30-pin cable or dock already owned | any USB-C cable |
 
-**Recommendation: A, with a hedge.** USB-C gives one cable for charge, mass storage and the
-USB DAC, up to 3 A charging (5.1 kΩ CC pull-downs, 5 V sink), and it removes the 30-pin's
-12 V hazard and 21.5 mm of connector. The thing you lose is dock line-out and iAP — so bring
-**line-out L/R + iAP UART + 3V3 out** to a **6-pad pogo footprint under the bezel**, so a
-printed dock base with spring pins can restore dock functionality later without the 30-pin.
-That makes A reversible in function, not just in plastic.
+**Consequences, so nobody re-litigates them:**
+
+- **One charge input** (USB-C VBUS). No ideal-diode OR-ing, no second path. 5.1 kΩ CC
+  pull-downs request up to 3 A at 5 V; the charger is still current-limited to ~1 A by the cell.
+- **No 12 V anywhere near the bottom edge**, and no 30-pin solder joints to be the mechanical
+  weak point. The harvested-connector sourcing problem disappears with it.
+- **Line-out and iAP move to the pogo strip**: six ENIG pads — `L · R · GND · iAP_TX · iAP_RX ·
+  3V3` — on the bottom edge, exposed through a ~13 × 3 mm window in the printed bezel, with ESD
+  diodes and a resettable fuse on the 3V3 pad. A printed dock base with spring pins (or a short
+  adapter cable) restores dock line-out and control; the mapping to the dock's original contacts
+  is in `docs/hardware-notes.md` §3.
+- **Pogo pads are a hedge, not a promise**: if that dock base never gets built, old 30-pin docks
+  are dead. Say so in the README rather than implying compatibility.
+- **USB-C does not make transfers faster** — the S3's device PHY is full-speed 12 Mbit/s (§9.4).
+  It buys cable convenience and charge rate; the card slot remains the fast path.
 
 ### 7.2 The printed bottom bezel
 
@@ -667,7 +681,8 @@ analyser ≥ 8 ch · bench PSU with mA readout · USB power meter · sacrificial
 | 7 | Wheel command channel (MISO must shift on the wheel's clock) | med | v1 receive-only; add only if standby current demands it |
 | 8 | 15-year-old flexes/connectors | med | spares; FPC connectors; continuity test |
 | 9 | ADF is maintenance-mode; no ALAC/DRM | med | pin ADF v2.8 + IDF 5.5.3; `player/` behind an interface; document the codec gap |
-| 10 | Dock 12 V on pins 19/20 | med | unconnected + TVS + silkscreen warning |
+| 10 | ~~Dock 12 V on pins 19/20~~ — **moot**, no 30-pin is fitted | — | resolved by the §7.1 decision |
+| 10b | Old 30-pin docks only work through a printed pogo base that may never be built | low-med | say so in the README; the 3.5 mm jack and USB-C cover the common cases |
 | 11 | GPL contamination from Rockbox tables | low-med | re-derive init sequences from datasheets |
 | 11b | **Emulator ports are GPLv2** (PrBoom; nofrendo despite an Apache header) — linking them makes the firmware GPLv2 | med | accept it (personal, source-available project) or keep emulators as separate images (app model B) with their own licence |
 | 12aa | **It feels slow or hisses** — the stated abandonment criterion, measured against a phone + BT earbuds | high | latency budgets (`docs/ui.md` §2) and the IEM silence test (`docs/audio.md` §0/§7) are **P1 gates**; if the SPI panel cannot hit 60 fps scrolling, revisit the interface before layout |
@@ -707,9 +722,9 @@ analyser ≥ 8 ch · bench PSU with mA readout · USB power meter · sacrificial
 1. **4G window fit:** does the front-panel aperture clear a 40.8 × 30.6 mm active area with a
    masking border? If not: 1.8" panel with a printed bezel insert, or a 2.0" part with a smaller
    active area. Measure first — this is the one thing that can invalidate the panel choice.
-2. **30-pin on the new board:** keep a receptacle on the 4G build (dock/line-out/iAP + a familiar
-   cable) or go USB-C only in the printed bezel and bring line-out/iAP to pogo pads? Sourcing a
-   30-pin receptacle is the deciding practical constraint.
+2. ~~30-pin on the new board~~ **decided: USB-C only + pogo strip** (§7.1). Open detail: pogo
+   window placement (beside the USB-C vs under the card slit) and 1 × 6 vs 2 × 3 pads — settled
+   at P0 against the real bezel.
 3. **Amp board for the bake-off:** you have a PCM5102A module; the missing half is a low-Zo
    headphone amp (TPA6132A2/OPA1622 breakout, ~$8). Order one, or test the DAC into a known-good
    amp you already own?

@@ -198,6 +198,15 @@ panel continuously (raw RGB, needs a pixel clock from the S3) or per-rectangle
 
 ## 3. 30-pin dock connector
 
+**Not fitted on the new board** — the design replaces it with USB-C + a 6-pad pogo strip
+(PLAN §7.1). This table is kept as the reference for two things: wiring a pogo-based dock
+adapter, and understanding what a 30-pin cable does when you plug the *original* board back in.
+
+Signals the pogo strip carries, for the adapter: `L` and `R` (dock pins **3/4**), `GND`
+(**1/2/15/16**), `iAP_TX`/`iAP_RX` (**12/13**), `3V3` out (**18**). Everything else on the
+connector — FireWire power and data, video, line-in, accessory-ID — is deliberately not brought
+out.
+
 Source: pinouts.ru (archived) — canonical table for 3G and later iPods, incl. 4G/5G.
 Pin 1 = the end nearest the body in that numbering; verify continuity on a sacrificial
 cable before layout.

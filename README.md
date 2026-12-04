@@ -20,7 +20,9 @@ It reuses the case, hold switch, 3.5 mm jack, click wheel and clicker, with a
 built** — the S3 has no Bluetooth Classic, so A2DP is impossible on-chip; a 5-GPIO
 footprint is reserved for an optional module.
 
-USB does double duty: mass storage **and** a USB Audio soundcard at the same time.
+USB does double duty: mass storage **and** a USB Audio soundcard at the same time. The 30-pin
+dock connector is **replaced by USB-C** in a printed bezel — old 30-pin docks and accessories
+only work again through a pogo-pin adapter base, which is a hedge, not a promise.
 
 - **[docs/audio.md](docs/audio.md)** — the primary objectives: the analog chain, codec
   choice, measured acceptance criteria, and the UX contract (screen off while playing,
