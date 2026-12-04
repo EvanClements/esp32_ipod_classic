@@ -76,7 +76,8 @@ Two supplies, one ground reference, and the jack defines where "ground" is.
 **Status of the decision: open, and testable now.** A **PCM5102A breakout is already on hand**,
 so the DAC half of the bake-off can start immediately. Two notes: the PCM5102A is a *line*
 output (2.1 V RMS) and must not be asked to drive 24 Ω IEMs directly — it needs
-**TPA6132A2-class amp** (~$8 breakout) to be a fair comparison; and it runs **without MCLK**
+**TPA6132A2-class amp** (~$4–8 breakout: the "differential-balanced stereo HP amp,
+2.3–5.5 V" boards are the right part) to be a fair comparison; and it runs **without MCLK**
 (deriving its clock from BCLK), which is both a pin saved and one less jitter path to worry
 about. Its lack of an I²C volume register is fine: volume is already done in 32 bits (§5).
 
@@ -173,7 +174,8 @@ belongs at the end of P1, before the PCB is committed.
 | Output impedance | < 1 Ω | 1 kHz, 32 Ω vs open-load level drop |
 | Crosstalk @ 1 kHz | < −80 dB | REW, one channel driven |
 | Frequency response 20 Hz–20 kHz | ±0.5 dB | REW |
-| Max output | ≥ 1 V RMS into 32 Ω, clean | scope/REW at clip onset |
+| Max output into the **reference load** (24 Ω) | **≥ 0.7 V RMS** clean (≈ 126 dB SPL on the KZ — plenty) | scope/REW at clip onset |
+| Max output into 300 Ω | measured and **documented**, not promised: a 3.3 V charge-pump amp tops out around 0.8 V RMS; 300 Ω cans want a **5 V amp rail** (a v2 decision, not a v1 promise) | REW |
 | Volume steps | ≥ 60, ±0.5 dB channel match | stepped measurement |
 | Pop on play/pause/plug | below audibility, < −70 dBFS | capture with a mic/loopback |
 | Gapless, same album | < 10 ms gap | test tracks with known transitions |
@@ -198,7 +200,7 @@ These are the P1 and P5 gates. "It plays" is not a gate.
 | Item | Why |
 |---|---|
 | **PCM5102A breakout** | already on hand — the DAC half |
-| **TPA6132A2 breakout** (DirectPath, no output caps, gain set by resistors) | the amp half; set gain so 0 dBFS ≈ **1 V RMS into 24 Ω** |
+| **TPA6132A2 breakout** (DirectPath, no output caps, gain set by resistors). The common ~$4 "TPA6132 differential-balanced stereo HP amp, 2.3–5.5 V" board is the right part — see the checks below | the amp half |
 | **ES8156 breakout** | the integrated-amp contender |
 | 3.5 mm TRS breakout + the KZ ZSN Pro | the actual load |
 | 2 × 32 Ω and 2 × 300 Ω resistors | dummy loads for measurement |
@@ -207,6 +209,20 @@ Why the amp matters: the PCM5102A is a **line** output (2.1 V RMS). Asked to dri
 directly it will be loud and distorted, which would not be a fair fight against the ES8156's
 integrated amp. The comparison that matters is **hiss at 100 % volume on a silent track** and
 **output impedance** (measure the level drop into 24 Ω vs open), not "which is louder".
+
+Three checks when a cheap TPA6132 board arrives:
+
+1. **Marking.** It must be **TPA6132A2** — the A2 is the DirectPath charge-pump version with no
+   output capacitors (low output impedance, no bass roll-off into 24 Ω). A board with output
+   electrolytics is a different animal and not the comparison you want.
+2. **Input configuration.** "Differential-balanced" boards often expose `L+/L−/R+/R−`. Driven
+   from a single-ended PCM5102A, tie each `−` input to ground through a capacitor (not floating —
+   floating inputs oscillate), and expect ~6 dB less gain. Silkscreen with `L/R/GND` only is
+   simpler and fine.
+3. **Supply decides the ceiling.** At 3.3 V the charge pump limits output to roughly 0.8 V RMS;
+   at 5 V about 1.2 V RMS. For the KZ IEMs 3.3 V is already +14 dB more than needed, but if you
+   ever want 300 Ω cans the final design needs a **5 V amp rail** — that is the one measurement
+   here that changes the BOM rather than the verdict.
 
 This turns "audio quality" from an aspiration into numbers in a file, per build. It is the
 highest-value $200 in the project.
